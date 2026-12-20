@@ -1,0 +1,3 @@
+---
+- name: Check and reload Nginx
+  ansible.builtin.shell: /usr/sbin/nginx -t && systemctl reload nginx
