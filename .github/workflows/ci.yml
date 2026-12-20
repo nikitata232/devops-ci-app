@@ -74,3 +74,31 @@ jobs:
           docker tag "$IMAGE_NAME:$GITHUB_SHA" "$IMAGE_NAME:latest"
           docker push "$IMAGE_NAME:$GITHUB_SHA"
           docker push "$IMAGE_NAME:latest"
+
+  deploy:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, devops-vm]
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-devops-vm
+      cancel-in-progress: false
+    timeout-minutes: 10
+    env:
+      VM_HOST: 192.168.64.4
+      ANSIBLE_NOCOLOR: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Deploy with Ansible
+        working-directory: ansible
+        run: ansible-playbook site.yml -e "app_tag=$GITHUB_SHA"
+      - name: Check through Nginx
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \
+            "http://$VM_HOST/health" | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("status") != "ok")'
+          curl --fail --silent --show-error --max-time 15 "http://$VM_HOST/"
